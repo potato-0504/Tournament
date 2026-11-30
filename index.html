@@ -210,7 +210,6 @@
     .rank-item {
       display: flex;
       align-items: center;
-      justify-content: space-between;
       background: #0d1117;
       border: 1px solid #21262d;
       border-radius: 8px;
@@ -229,13 +228,6 @@
       font-weight: 800;
       color: #93c5fd;
       min-width: 38px;
-    }
-
-    .rank-stage {
-      font-size: 0.82rem;
-      color: var(--muted);
-      white-space: nowrap;
-      margin-left: 12px;
     }
 
     .btn-row {
@@ -480,12 +472,6 @@
       }
     }
 
-    function getStageLabel(stat) {
-      if (stat.eliminatedRoundSize === 0) return "우승";
-      if (stat.eliminatedRoundSize === 2) return "준우승(결승 탈락)";
-      return `${stat.eliminatedRoundSize}강 탈락`;
-    }
-
     function buildRanking() {
       const all = Array.from(statsMap.values());
       all.sort((a, b) => {
@@ -499,8 +485,7 @@
       const limit = Math.min(10, all.length);
       return all.slice(0, limit).map((item, idx) => ({
         rank: idx + 1,
-        ...item,
-        stageLabel: getStageLabel(item)
+        ...item
       }));
     }
 
@@ -523,7 +508,6 @@
             <span class="rank-num">${entry.rank}위</span>
             <span>${entry.title}</span>
           </div>
-          <span class="rank-stage">${entry.stageLabel}</span>
         `;
         list.appendChild(li);
       });
@@ -533,7 +517,7 @@
 
     function copyResult() {
       const winner = document.getElementById("winner-title").textContent;
-      const lines = computedRanking.map(r => `${r.rank}위. ${r.title} (${r.stageLabel})`);
+      const lines = computedRanking.map(r => `${r.rank}위. ${r.title}`);
       const text = `[${CONFIG.title}] 결과\n🏆 1위: ${winner}\n\n` + lines.join("\n");
       navigator.clipboard.writeText(text).then(() => {
         alert("순위가 클립보드에 복사되었습니다!");
