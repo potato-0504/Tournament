@@ -49,11 +49,9 @@
       word-break: keep-all;
     }
 
-    /* 화면 전환 */
     .screen { display: none; }
     .screen.active { display: block; }
 
-    /* 비밀번호 & 시작 박스 */
     .box {
       background: var(--card);
       border: 1px solid var(--border);
@@ -101,7 +99,6 @@
       min-height: 20px;
     }
 
-    /* 대결 화면 */
     .round-badge {
       display: inline-block;
       background: #1f2937;
@@ -166,12 +163,11 @@
       color: var(--muted);
     }
 
-    /* 결과 화면 */
     .winner-card {
       background: var(--card);
       border: 2px solid var(--accent);
       border-radius: 16px;
-      padding: 36px 24px;
+      padding: 32px 24px;
       margin-bottom: 20px;
     }
 
@@ -179,17 +175,17 @@
       color: #93c5fd;
       font-size: 0.9rem;
       font-weight: 700;
-      margin-bottom: 10px;
+      margin-bottom: 8px;
     }
 
     .winner-title {
-      font-size: 1.9rem;
+      font-size: 1.85rem;
       font-weight: 800;
-      margin-bottom: 10px;
+      margin-bottom: 8px;
       word-break: keep-all;
     }
 
-    .history-box {
+    .ranking-box {
       background: var(--card);
       border: 1px solid var(--border);
       border-radius: 12px;
@@ -198,16 +194,48 @@
       margin-bottom: 20px;
     }
 
-    .history-box h3 {
+    .ranking-box h3 {
       font-size: 1rem;
-      margin-bottom: 10px;
+      margin-bottom: 12px;
       color: var(--muted);
     }
 
-    .history-box ul {
+    .ranking-list {
       list-style: none;
-      font-size: 0.92rem;
-      line-height: 1.8;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .rank-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: #0d1117;
+      border: 1px solid #21262d;
+      border-radius: 8px;
+      padding: 10px 14px;
+      font-size: 0.95rem;
+    }
+
+    .rank-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      word-break: keep-all;
+    }
+
+    .rank-num {
+      font-weight: 800;
+      color: #93c5fd;
+      min-width: 38px;
+    }
+
+    .rank-stage {
+      font-size: 0.82rem;
+      color: var(--muted);
+      white-space: nowrap;
+      margin-left: 12px;
     }
 
     .btn-row {
@@ -279,16 +307,16 @@
     <!-- 4. 결과 화면 -->
     <div id="screen-result" class="screen">
       <div class="winner-card">
-        <div class="winner-label">최종 우승</div>
+        <div class="winner-label">1위 · 최종 우승</div>
         <div class="winner-title" id="winner-title"></div>
         <div class="choice-desc" id="winner-desc"></div>
       </div>
-      <div class="history-box">
-        <h3>나의 선택 기록</h3>
-        <ul id="history-list"></ul>
+      <div class="ranking-box">
+        <h3 id="ranking-heading">후보 순위</h3>
+        <ul class="ranking-list" id="ranking-list"></ul>
       </div>
       <div class="btn-row">
-        <button class="btn-secondary" onclick="copyResult()">결과 텍스트 복사하기</button>
+        <button class="btn-secondary" onclick="copyResult()">순위 텍스트 복사하기</button>
         <button onclick="resetGame()">다시 하기</button>
       </div>
     </div>
@@ -301,10 +329,7 @@
     const CONFIG = {
       title: "임시 더미 텍스트 월드컵",
       subtitle: "가장 마음에 드는 항목을 선택해 주세요.",
-      // 비밀번호가 필요 없으면 "" (빈 따옴표)로 두세요.
       password: "1234",
-      // 후보 목록 (4개, 8개, 16개, 32개 등 2의 거듭제곱 개수를 권장합니다)
-      // desc(부연설명)는 필요 없으면 비워두셔도 됩니다.
       items: [
         { title: "후보 1: 새벽 3시의 편의점 라면", desc: "야식으로 먹는 따끈한 국물" },
         { title: "후보 2: 주말 오후의 낮잠", desc: "알람 없이 푹 자는 3시간" },
@@ -321,7 +346,8 @@
     let currentRoundItems = [];
     let nextRoundItems = [];
     let matchIndex = 0;
-    let historyLog = [];
+    let statsMap = new Map();
+    let computedRanking = [];
 
     document.getElementById("main-title").textContent = CONFIG.title;
     document.getElementById("main-subtitle").textContent = CONFIG.subtitle;
@@ -384,10 +410,24 @@
 
     function startTournament() {
       const count = parseInt(document.getElementById("round-select").value, 10);
-      currentRoundItems = shuffle(CONFIG.items).slice(0, count);
+      const selected = shuffle(CONFIG.items).slice(0, count);
+
+      statsMap = new Map();
+      selected.forEach((item, idx) => {
+        statsMap.set(item.title, {
+          title: item.title,
+          desc: item.desc || "",
+          wins: 0,
+          eliminatedRoundSize: 0,
+          eliminatedOrder: 9999,
+          seed: idx
+        });
+      });
+
+      currentRoundItems = selected;
       nextRoundItems = [];
       matchIndex = 0;
-      historyLog = [];
+      computedRanking = [];
       showScreen("screen-game");
       renderMatch();
     }
@@ -410,13 +450,19 @@
     }
 
     function pick(side) {
+      const roundSize = currentRoundItems.length;
       const left = currentRoundItems[matchIndex * 2];
       const right = currentRoundItems[matchIndex * 2 + 1];
       const winner = side === 0 ? left : right;
       const loser = side === 0 ? right : left;
-      const roundName = currentRoundItems.length === 2 ? "결승" : `${currentRoundItems.length}강`;
 
-      historyLog.push(`[${roundName}] ${winner.title} (vs ${loser.title})`);
+      const winStat = statsMap.get(winner.title);
+      const loseStat = statsMap.get(loser.title);
+
+      winStat.wins += 1;
+      loseStat.eliminatedRoundSize = roundSize;
+      loseStat.eliminatedOrder = matchIndex;
+
       nextRoundItems.push(winner);
       matchIndex++;
 
@@ -434,15 +480,51 @@
       }
     }
 
+    function getStageLabel(stat) {
+      if (stat.eliminatedRoundSize === 0) return "우승";
+      if (stat.eliminatedRoundSize === 2) return "준우승(결승 탈락)";
+      return `${stat.eliminatedRoundSize}강 탈락`;
+    }
+
+    function buildRanking() {
+      const all = Array.from(statsMap.values());
+      all.sort((a, b) => {
+        const aChamp = a.eliminatedRoundSize === 0 ? -1 : a.eliminatedRoundSize;
+        const bChamp = b.eliminatedRoundSize === 0 ? -1 : b.eliminatedRoundSize;
+        if (aChamp !== bChamp) return aChamp - bChamp;
+        if (b.wins !== a.wins) return b.wins - a.wins;
+        return a.eliminatedOrder - b.eliminatedOrder;
+      });
+
+      const limit = Math.min(10, all.length);
+      return all.slice(0, limit).map((item, idx) => ({
+        rank: idx + 1,
+        ...item,
+        stageLabel: getStageLabel(item)
+      }));
+    }
+
     function showResult(winner) {
       document.getElementById("winner-title").textContent = winner.title;
       document.getElementById("winner-desc").textContent = winner.desc || "";
 
-      const list = document.getElementById("history-list");
+      computedRanking = buildRanking();
+      document.getElementById("ranking-heading").textContent =
+        `후보 순위 (상위 ${computedRanking.length}위)`;
+
+      const list = document.getElementById("ranking-list");
       list.innerHTML = "";
-      historyLog.forEach(entry => {
+
+      computedRanking.forEach(entry => {
         const li = document.createElement("li");
-        li.textContent = entry;
+        li.className = "rank-item";
+        li.innerHTML = `
+          <div class="rank-left">
+            <span class="rank-num">${entry.rank}위</span>
+            <span>${entry.title}</span>
+          </div>
+          <span class="rank-stage">${entry.stageLabel}</span>
+        `;
         list.appendChild(li);
       });
 
@@ -451,9 +533,10 @@
 
     function copyResult() {
       const winner = document.getElementById("winner-title").textContent;
-      const text = `[${CONFIG.title}] 결과\n🏆 최종 우승: ${winner}\n\n` + historyLog.join("\n");
+      const lines = computedRanking.map(r => `${r.rank}위. ${r.title} (${r.stageLabel})`);
+      const text = `[${CONFIG.title}] 결과\n🏆 1위: ${winner}\n\n` + lines.join("\n");
       navigator.clipboard.writeText(text).then(() => {
-        alert("결과가 클립보드에 복사되었습니다! 친구들에게 붙여넣기 해보세요.");
+        alert("순위가 클립보드에 복사되었습니다!");
       });
     }
 
